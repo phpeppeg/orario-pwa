@@ -1,0 +1,64 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    // Cambia il dominio con quello della scuola
+    function signed() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower().matches('.*@scuola\\.example\\.it');
+    }
+    function mail() { return request.auth.token.email.lower(); }
+    function isStudent() { return mail().matches('.*\\.stud@.*'); }
+    function isAdmin() {
+      return signed()
+        && exists(/databases/$(db)/documents/config/admins)
+        && (mail() in get(/databases/$(db)/documents/config/admins).data.emails);
+    }
+    function isEditor() { return signed() && !isStudent(); }
+    function owns(id) {
+      return exists(/databases/$(db)/documents/profili/$(mail()))
+        && get(/databases/$(db)/documents/profili/$(mail())).data.docenteId == id;
+    }
+
+    match /config/admins { allow read, write: if isAdmin(); }
+    match /config/ui { allow read: if signed(); allow write: if isAdmin(); }
+
+    match /profili/{m} {
+      allow read: if signed() && (m == mail() || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    match /{col}/{id} {
+      allow read: if signed() && col in ['docenti', 'classi', 'lezioni', 'comunicazioni'];
+      allow write: if isAdmin() && col in ['docenti', 'classi', 'lezioni', 'comunicazioni'];
+    }
+
+    match /supplenze/{id} {
+      allow read: if signed();
+      allow create, update: if isAdmin() || (isEditor() && owns(request.resource.data.docenteId));
+      allow delete: if isAdmin() || (isEditor() && owns(resource.data.docenteId));
+    }
+
+    match /notePubbliche/{id} {
+      allow read: if signed();
+      allow create: if isEditor() && request.resource.data.uid == request.auth.uid
+        && (isAdmin() || owns(request.resource.data.docenteId));
+      allow update: if isEditor() && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if isEditor() && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // Note private: solo il proprietario, nessuna eccezione (admin compresi)
+    match /notePrivate/{uid}/items/{id} {
+      allow read, write: if isEditor() && request.auth.uid == uid;
+    }
+
+    // Registro modifiche: solo aggiunte, lettura solo admin
+    match /registro/{id} {
+      allow create: if isEditor() && request.resource.data.email == mail();
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+  }
+}

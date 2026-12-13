@@ -9,49 +9,151 @@
   <title>Orario scolastico</title>
 </head>
 <body>
-  <header>
-    <h1>📅 Orario scolastico</h1>
-    <nav>
-      <button id="tab-docente" class="active">Docente</button>
-      <button id="tab-classe">Classe</button>
-    </nav>
-  </header>
+  <div id="app">
+    <header>
+      <h1 id="titolo">📅 Orario scolastico</h1>
+      <nav>
+        <button id="tab-docente" class="active">Docente</button>
+        <button id="tab-classe">Classe</button>
+        <button id="tab-settings" hidden>⚙️ Settings</button>
+      </nav>
+      <div class="utente">
+        <span id="utente"></span>
+        <button id="btn-login" hidden>🔑 Accesso personale</button>
+        <button id="btn-pdf">⬇️ PDF</button>
+        <button id="btn-esci">Esci</button>
+      </div>
+    </header>
 
-  <main>
-    <section id="vista-docente">
-      <label>Docente: <select id="sel-docente"></select></label>
-      <div id="griglia-docente"></div>
-      <p class="legenda">Clicca su un'ora per fare una supplenza o aggiungere una nota privata. 🔁 = supplenza, 📝 = nota.</p>
-    </section>
+    <main>
+      <p id="login-err" class="err"></p>
+      <div id="settimana-box">
+        <button id="sett-prec">◀</button>
+        <strong id="settimana"></strong>
+        <button id="sett-succ">▶</button>
+      </div>
 
-    <section id="vista-classe" hidden>
-      <label>Classe: <select id="sel-classe"></select></label>
-      <div id="griglia-classe"></div>
-      <p class="legenda">ℹ️ = nota presente (passa o tocca la cella). 👥 = sostegno/OEPAC.</p>
-    </section>
+      <section id="vista-docente">
+        <h2 class="solo-stampa" id="stampa-doc"></h2>
+        <label>Docente: <select id="sel-docente"></select></label>
+        <div id="griglia-docente"></div>
+        <p class="legenda" id="leg-doc">🔁 supplenza · 📣 nota pubblica · <span class="privato">🔒 nota privata (solo tua)</span>. Tocca un'ora per i dettagli.</p>
+      </section>
 
-    <aside id="comunicazioni">
-      <h2>📢 Comunicazioni</h2>
-      <ul id="lista-comunicazioni"></ul>
-    </aside>
-  </main>
+      <section id="vista-classe" hidden>
+        <h2 class="solo-stampa" id="stampa-cl"></h2>
+        <label>Classe: <select id="sel-classe"></select></label>
+        <div id="griglia-classe"></div>
+        <p class="legenda" id="leg-cl">ℹ️ nota pubblica · 👥 OEPAC (solo personale) · 🔁 supplenza. <span id="leg-admin" hidden>Admin: tocca una cella per modificarla.</span></p>
+      </section>
 
-  <dialog id="dialogo">
-    <form method="dialog">
+      <section id="vista-settings" hidden>
+        <details open>
+          <summary>🎨 Aspetto</summary>
+          <p class="legenda">🌐 La pagina pubblica (senza login) si aggiorna da sola mentre sei collegato come admin. Contiene solo gli orari delle classi con i nomi dei docenti presenti in ogni ora e le comunicazioni contrassegnate: niente OEPAC, note né supplenze. Gli orari individuali dei docenti restano riservati al personale.</p>
+          <label>Titolo / nome scuola <input id="s-nome"></label>
+          <label>Colore principale <input id="s-colore" type="color"></label>
+          <label>Ore al giorno <input id="s-ore" type="number" min="1" max="10"></label>
+          <label>Giorni a settimana <select id="s-giorni"><option>5</option><option>6</option></select></label>
+          <button data-act="salva-ui">Salva aspetto</button>
+        </details>
+
+        <details>
+          <summary>🏫 Classi</summary>
+          <div class="riga"><input id="s-classe" placeholder="es. 3B"><button data-act="add-classe">Aggiungi</button></div>
+          <ul id="lst-classi"></ul>
+        </details>
+
+        <details>
+          <summary>👩‍🏫 Docenti: ruolo e regole per le supplenze</summary>
+          <label>Nome <input id="s-d-nome" placeholder="Cognome Nome"></label>
+          <label>Materia <input id="s-d-materia"></label>
+          <label>Email scolastica (serve per riconoscere le sue ore) <input id="s-d-email" type="email"></label>
+          <label>Ruolo <select id="s-d-ruolo"><option value="docente">Docente</option><option value="sostegno">Sostegno</option><option value="potenziamento">Potenziamento</option></select></label>
+          <label class="check"><input id="s-d-suppl" type="checkbox" checked> Può fare supplenze</label>
+          <label>Max ore di supplenza a settimana (vuoto = nessun limite) <input id="s-d-max" type="number" min="0"></label>
+          <button data-act="salva-doc">Salva docente</button>
+          <ul id="lst-docenti"></ul>
+        </details>
+
+        <details>
+          <summary>📥 Dati reali (CSV) e dati di esempio</summary>
+          <p class="legenda">Una riga per ora: <code>docente;materia;classe;giorno;ora;altro docente presente (es. sostegno);oepac</code>. Giorno 1–6 (Lun–Sab), oepac = sì/no. La prima riga può essere l'intestazione. Docenti e classi mancanti vengono creati.</p>
+          <textarea id="s-csv" rows="6"></textarea>
+          <button data-act="import-csv">Importa CSV</button>
+          <button data-act="demo">Carica dati di esempio</button>
+          <button data-act="del-lezioni" class="pericolo">Elimina tutte le lezioni</button>
+        </details>
+
+        <details>
+          <summary>📢 Comunicazioni</summary>
+          <label>Tipo <input id="s-c-tipo" placeholder="Collegio docenti"></label>
+          <label>Data <input id="s-c-data" type="date"></label>
+          <label>Testo <input id="s-c-testo"></label>
+          <label class="check"><input id="s-c-pub" type="checkbox"> Mostra anche nella pagina pubblica 🌐</label>
+          <button data-act="add-com">Aggiungi</button>
+          <ul id="lst-com"></ul>
+        </details>
+
+        <details>
+          <summary>🔑 Amministratori</summary>
+          <p class="legenda">Un indirizzo per riga. Il tuo resta sempre incluso.</p>
+          <textarea id="s-admin" rows="4"></textarea>
+          <button data-act="salva-admin">Salva amministratori</button>
+        </details>
+
+        <details>
+          <summary>🧾 Registro modifiche</summary>
+          <button data-act="registro">Carica ultime 100 modifiche</button>
+          <div id="registro"></div>
+        </details>
+      </section>
+
+      <aside id="comunicazioni">
+        <h2>📢 Comunicazioni</h2>
+        <ul id="lista-comunicazioni"></ul>
+      </aside>
+    </main>
+
+    <dialog id="dlg">
       <h3 id="dlg-titolo"></h3>
-      <label>Supplente:
+      <label id="dlg-l-suppl">Supplente
         <select id="dlg-supplente"></select>
       </label>
-      <label>Nota privata:
-        <textarea id="dlg-nota" rows="3"></textarea>
-      </label>
+      <div class="avviso-pub">⚠️ <b>NOTA PUBBLICA</b> – visibile a tutti, studenti compresi. Non scrivere dati sensibili (alunni, salute, sostegno, situazioni familiari).</div>
+      <textarea id="dlg-pub" rows="3" placeholder="Nota pubblica"></textarea>
+      <p id="dlg-autore" class="legenda"></p>
+      <div id="blk-priv">
+        <div class="avviso-priv">🔒 <b>NOTA PRIVATA</b> – la vedi solo tu, nemmeno gli amministratori.</div>
+        <textarea id="dlg-priv" rows="3" placeholder="Nota privata"></textarea>
+      </div>
       <menu>
-        <button value="salva" id="dlg-salva">Salva</button>
-        <button value="annulla">Annulla</button>
+        <button id="dlg-salva">Salva</button>
+        <button id="dlg-elimina-pub" class="pericolo" hidden>Elimina nota pubblica</button>
+        <button id="dlg-chiudi">Chiudi</button>
       </menu>
-    </form>
-  </dialog>
+    </dialog>
 
-  <script src="app.js"></script>
+    <dialog id="dlg-lez">
+      <h3 id="lez-titolo"></h3>
+      <label>Docente <select id="lez-doc"></select></label>
+      <label>Materia <input id="lez-materia"></label>
+      <label>Altro docente presente (es. sostegno) <select id="lez-sost"></select></label>
+      <label class="check"><input id="lez-oepac" type="checkbox"> Presente OEPAC (visibile solo al personale)</label>
+      <menu>
+        <button id="lez-salva">Salva</button>
+        <button id="lez-elimina" class="pericolo">Svuota ora</button>
+        <button id="lez-chiudi">Annulla</button>
+      </menu>
+    </dialog>
+
+    <dialog id="dlg-info">
+      <h3 id="info-titolo"></h3>
+      <div id="info-corpo"></div>
+      <menu><button id="info-chiudi">Chiudi</button></menu>
+    </dialog>
+  </div>
+
+  <script type="module" src="app.js"></script>
 </body>
 </html>

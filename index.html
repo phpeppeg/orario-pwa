@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f4e9b">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+  <title>Orario scolastico</title>
+</head>
+<body>
+  <header>
+    <h1>📅 Orario scolastico</h1>
+    <nav>
+      <button id="tab-docente" class="active">Docente</button>
+      <button id="tab-classe">Classe</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="vista-docente">
+      <label>Docente: <select id="sel-docente"></select></label>
+      <div id="griglia-docente"></div>
+      <p class="legenda">Clicca su un'ora per fare una supplenza o aggiungere una nota privata. 🔁 = supplenza, 📝 = nota.</p>
+    </section>
+
+    <section id="vista-classe" hidden>
+      <label>Classe: <select id="sel-classe"></select></label>
+      <div id="griglia-classe"></div>
+      <p class="legenda">ℹ️ = nota presente (passa o tocca la cella). 👥 = sostegno/OEPAC.</p>
+    </section>
+
+    <aside id="comunicazioni">
+      <h2>📢 Comunicazioni</h2>
+      <ul id="lista-comunicazioni"></ul>
+    </aside>
+  </main>
+
+  <dialog id="dialogo">
+    <form method="dialog">
+      <h3 id="dlg-titolo"></h3>
+      <label>Supplente:
+        <select id="dlg-supplente"></select>
+      </label>
+      <label>Nota privata:
+        <textarea id="dlg-nota" rows="3"></textarea>
+      </label>
+      <menu>
+        <button value="salva" id="dlg-salva">Salva</button>
+        <button value="annulla">Annulla</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

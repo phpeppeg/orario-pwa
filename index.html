@@ -44,13 +44,13 @@
         <h2 class="solo-stampa" id="stampa-cl"></h2>
         <label>Classe: <select id="sel-classe"></select></label>
         <div id="griglia-classe"></div>
-        <p class="legenda" id="leg-cl">ℹ️ nota pubblica · 👥 sostegno/OEPAC · 🔁 supplenza. <span id="leg-admin" hidden>Admin: tocca una cella per modificarla.</span></p>
+        <p class="legenda" id="leg-cl">ℹ️ nota pubblica · 👥 OEPAC (solo personale) · 🔁 supplenza. <span id="leg-admin" hidden>Admin: tocca una cella per modificarla.</span></p>
       </section>
 
       <section id="vista-settings" hidden>
         <details open>
           <summary>🎨 Aspetto</summary>
-          <p class="legenda">🌐 La pagina pubblica (senza login) si aggiorna da sola mentre sei collegato come admin. Contiene solo orario, nomi dei docenti con lezioni e comunicazioni contrassegnate: niente sostegno, OEPAC, note né supplenze.</p>
+          <p class="legenda">🌐 La pagina pubblica (senza login) si aggiorna da sola mentre sei collegato come admin. Contiene solo gli orari delle classi con i nomi dei docenti presenti in ogni ora e le comunicazioni contrassegnate: niente OEPAC, note né supplenze. Gli orari individuali dei docenti restano riservati al personale.</p>
           <label>Titolo / nome scuola <input id="s-nome"></label>
           <label>Colore principale <input id="s-colore" type="color"></label>
           <label>Ore al giorno <input id="s-ore" type="number" min="1" max="10"></label>
@@ -65,18 +65,20 @@
         </details>
 
         <details>
-          <summary>👩‍🏫 Docenti (anche sostegno)</summary>
+          <summary>👩‍🏫 Docenti: ruolo e regole per le supplenze</summary>
           <label>Nome <input id="s-d-nome" placeholder="Cognome Nome"></label>
           <label>Materia <input id="s-d-materia"></label>
           <label>Email scolastica (serve per riconoscere le sue ore) <input id="s-d-email" type="email"></label>
-          <label class="check"><input id="s-d-sost" type="checkbox"> Docente di sostegno</label>
+          <label>Ruolo <select id="s-d-ruolo"><option value="docente">Docente</option><option value="sostegno">Sostegno</option><option value="potenziamento">Potenziamento</option></select></label>
+          <label class="check"><input id="s-d-suppl" type="checkbox" checked> Può fare supplenze</label>
+          <label>Max ore di supplenza a settimana (vuoto = nessun limite) <input id="s-d-max" type="number" min="0"></label>
           <button data-act="salva-doc">Salva docente</button>
           <ul id="lst-docenti"></ul>
         </details>
 
         <details>
           <summary>📥 Dati reali (CSV) e dati di esempio</summary>
-          <p class="legenda">Una riga per ora: <code>docente;materia;classe;giorno;ora;sostegno;oepac</code>. Giorno 1–6 (Lun–Sab), oepac = sì/no. La prima riga può essere l'intestazione. Docenti e classi mancanti vengono creati.</p>
+          <p class="legenda">Una riga per ora: <code>docente;materia;classe;giorno;ora;altro docente presente (es. sostegno);oepac</code>. Giorno 1–6 (Lun–Sab), oepac = sì/no. La prima riga può essere l'intestazione. Docenti e classi mancanti vengono creati.</p>
           <textarea id="s-csv" rows="6"></textarea>
           <button data-act="import-csv">Importa CSV</button>
           <button data-act="demo">Carica dati di esempio</button>
@@ -136,8 +138,8 @@
       <h3 id="lez-titolo"></h3>
       <label>Docente <select id="lez-doc"></select></label>
       <label>Materia <input id="lez-materia"></label>
-      <label>Docente di sostegno <select id="lez-sost"></select></label>
-      <label class="check"><input id="lez-oepac" type="checkbox"> Presente OEPAC</label>
+      <label>Altro docente presente (es. sostegno) <select id="lez-sost"></select></label>
+      <label class="check"><input id="lez-oepac" type="checkbox"> Presente OEPAC (visibile solo al personale)</label>
       <menu>
         <button id="lez-salva">Salva</button>
         <button id="lez-elimina" class="pericolo">Svuota ora</button>

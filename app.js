@@ -31,6 +31,11 @@ const S = {
 };
 let unsubs = [], unsubSuppl = null, loginErr = "";
 const nome = (id) => S.docenti.find((d) => d.id === id)?.nome || "?";
+const RUOLI = { docente: "Docente", sostegno: "Sostegno", potenziamento: "Potenziamento" };
+const ruoloDi = (d) => d.ruolo || (d.sostegno ? "sostegno" : "docente");
+const puoSostituire = (d) => d.puoSostituire ?? ruoloDi(d) !== "sostegno";
+const idsLez = (l) => l.docenti || [l.docenteId, l.sostegnoId].filter(Boolean);
+const nomiLez = (l, s) => idsLez(l).map((id, i) => (i === 0 && s ? "🔁 " + nome(s.supplenteId) : nome(id))).join(", ");
 const isAdmin = () => S.role === "admin";
 const canEditRole = () => S.role === "admin" || S.role === "editor";
 const isPublic = () => S.role === "public";
@@ -84,6 +89,7 @@ function impostaInterfaccia() {
   const pub = isPublic();
   $("btn-login").hidden = !pub;
   $("btn-esci").hidden = pub;
+  $("tab-docente").hidden = pub;
   $("tab-settings").hidden = !isAdmin();
   $("leg-doc").hidden = pub;
   $("leg-cl").hidden = pub;
@@ -101,8 +107,8 @@ function avviaPubblico() {
     applicaUi(); render();
   }, (e) => console.error("pubblico", e)));
   impostaInterfaccia();
-  S.vista = "docente";
-  mostra("docente");
+  S.vista = "classe";
+  mostra("classe");
 }
 
 function avvia() {
@@ -134,11 +140,11 @@ const stabile = (o) => JSON.stringify(o, (k, v) => (v && typeof v === "object" &
   ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
 
 function contenutoPubblico() {
-  const conLezioni = new Set(S.lezioni.map((l) => l.docenteId));
+  const presenti = new Set(S.lezioni.flatMap((l) => [l.docenteId, l.sostegnoId].filter(Boolean)));
   return {
-    docenti: docentiOrd().filter((d) => conLezioni.has(d.id)).map((d) => ({ id: d.id, nome: d.nome, materia: d.materia || "" })),
+    docenti: docentiOrd().filter((d) => presenti.has(d.id)).map((d) => ({ id: d.id, nome: d.nome })),
     classi: [...S.classi].sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => ({ id: c.id, nome: c.nome })),
-    lezioni: S.lezioni.map((l) => ({ classe: l.classe, giorno: l.giorno, ora: l.ora, docenteId: l.docenteId, materia: l.materia || "" }))
+    lezioni: S.lezioni.map((l) => ({ classe: l.classe, giorno: l.giorno, ora: l.ora, docenteId: l.docenteId, docenti: [l.docenteId, l.sostegnoId].filter(Boolean), materia: l.materia || "" }))
       .sort((a, b) => a.classe.localeCompare(b.classe) || a.giorno - b.giorno || a.ora - b.ora),
     comunicazioni: S.comunicazioni.filter((c) => c.pubblica).sort((a, b) => a.data.localeCompare(b.data))
       .map((c) => ({ tipo: c.tipo, data: c.data, testo: c.testo })),
@@ -234,7 +240,7 @@ function disegnaDocente() {
     const s = S.suppl[`${S.week}_${id}_${g}_${o}`];
     return `<td class="lezione${s ? " suppl" : ""}" data-g="${g}" data-o="${o}">
       ${ls.map((l) => esc(l.classe)).join(" / ")}
-      <span class="piccolo">${esc(ls[0].docenteId === id ? ls[0].materia : "Sostegno")}</span>
+      <span class="piccolo">${esc(ls[0].materia)}</span>
       ${s ? `<span class="piccolo">🔁 ${esc(nome(s.supplenteId))}</span>` : ""}
       ${S.notePub[k] ? "📣" : ""}<span class="privato">${S.notePriv[k] ? " 🔒" : ""}</span></td>`;
   });
@@ -257,9 +263,8 @@ function disegnaClasse() {
     const s = S.suppl[`${S.week}_${l.docenteId}_${g}_${o}`];
     return `<td class="lezione${s ? " suppl" : ""}" ${dati}>
       <strong>${esc(l.materia)}</strong>
-      <span class="piccolo">${esc(s ? "🔁 " + nome(s.supplenteId) : nome(l.docenteId))}</span>
-      ${l.sostegnoId ? `<span class="piccolo">👥 ${esc(nome(l.sostegnoId))}</span>` : ""}
-      ${l.oepac ? `<span class="piccolo">👥 OEPAC</span>` : ""}
+      <span class="piccolo">${esc(nomiLez(l, s))}</span>
+      ${l.oepac && !isPublic() ? `<span class="piccolo">👥 OEPAC</span>` : ""}
       ${S.notePub[`${l.docenteId}_${g}_${o}`] ? "ℹ️" : ""}</td>`;
   });
 }
@@ -276,8 +281,8 @@ function apriInfo(l, g, o) {
   const nota = S.notePub[`${l.docenteId}_${g}_${o}`];
   const s = S.suppl[`${S.week}_${l.docenteId}_${g}_${o}`];
   $("info-titolo").textContent = `${GIORNI[g]} ${o}ª ora – ${l.classe}`;
-  $("info-corpo").innerHTML = `<p><strong>${esc(l.materia)}</strong> – ${esc(nome(l.docenteId))}${s ? `<br>🔁 Supplente: ${esc(nome(s.supplenteId))}` : ""}
-    ${l.sostegnoId ? `<br>👥 Sostegno: ${esc(nome(l.sostegnoId))}` : ""}${l.oepac ? "<br>👥 OEPAC presente" : ""}</p>
+  $("info-corpo").innerHTML = `<p><strong>${esc(l.materia)}</strong> – ${esc(idsLez(l).map((x) => nome(x)).join(", "))}${s ? `<br>🔁 Supplente: ${esc(nome(s.supplenteId))}` : ""}
+    ${l.oepac ? "<br>👥 OEPAC presente" : ""}</p>
     ${nota ? `<p>ℹ️ ${esc(nota.testo)}</p>` : ""}`;
   $("dlg-info").showModal();
 }
@@ -290,7 +295,9 @@ function liberi(g, o, corrente, escludi) {
   S.lezioni.forEach((l) => { if (l.giorno === g && l.ora === o) { occ.add(l.docenteId); if (l.sostegnoId) occ.add(l.sostegnoId); } });
   Object.values(S.suppl).forEach((s) => { if (s.giorno === g && s.ora === o) occ.add(s.supplenteId); });
   occ.delete(corrente);
-  return docentiOrd().filter((d) => d.id !== escludi && !occ.has(d.id));
+  const n = (id) => Object.values(S.suppl).filter((x) => x.supplenteId === id).length;
+  return docentiOrd().filter((d) => d.id !== escludi && !occ.has(d.id)
+    && (d.id === corrente || (puoSostituire(d) && !(d.maxSuppl > 0 && n(d.id) >= d.maxSuppl))));
 }
 
 function apriDlg(id, g, o) {
@@ -308,8 +315,7 @@ function apriDlg(id, g, o) {
   const lib = liberi(g, o, corrente, id);
   const opt = (d) => `<option value="${esc(d.id)}" ${d.id === corrente ? "selected" : ""}>${esc(d.nome)}</option>`;
   $("dlg-supplente").innerHTML = `<option value="">Nessuna supplenza</option>`
-    + lib.filter((d) => !d.sostegno).map(opt).join("")
-    + `<optgroup label="Docenti di sostegno">${lib.filter((d) => d.sostegno).map(opt).join("")}</optgroup>`;
+    + lib.map(opt).join("");
   $("dlg-l-suppl").hidden = !canSupp && !corrente;
   $("dlg-supplente").disabled = !canSupp;
 
@@ -375,13 +381,14 @@ function apriLezione(g, o, l) {
   $("lez-titolo").textContent = `${c?.nome} – ${GIORNI[g]} ${o}ª ora`;
   const ds = docentiOrd();
   $("lez-doc").innerHTML = ds.map((d) => `<option value="${esc(d.id)}" ${l?.docenteId === d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
-  $("lez-sost").innerHTML = `<option value="">Nessuno</option>` + ds.filter((d) => d.sostegno)
+  $("lez-sost").innerHTML = `<option value="">Nessuno</option>` + ds
     .map((d) => `<option value="${esc(d.id)}" ${l?.sostegnoId === d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
   $("lez-materia").value = l?.materia || ds.find((d) => d.id === $("lez-doc").value)?.materia || "";
   $("lez-oepac").checked = !!l?.oepac;
   $("lez-elimina").hidden = !l;
   $("dlg-lez").showModal();
 }
+$("s-d-ruolo").onchange = () => { $("s-d-suppl").checked = $("s-d-ruolo").value !== "sostegno"; };
 $("lez-doc").onchange = () => { $("lez-materia").value = S.docenti.find((d) => d.id === $("lez-doc").value)?.materia || ""; };
 $("lez-chiudi").onclick = () => $("dlg-lez").close();
 $("lez-salva").onclick = async () => {
@@ -409,7 +416,7 @@ function disegnaListeSettings() {
   $("lst-classi").innerHTML = [...S.classi].sort((a, b) => a.nome.localeCompare(b.nome))
     .map((c) => `<li>${esc(c.nome)} <button class="pericolo" data-act="del-classe" data-id="${esc(c.id)}">✖</button></li>`).join("");
   const mailDi = (id) => S.profili.find((p) => p.docenteId === id)?.id || "";
-  $("lst-docenti").innerHTML = docentiOrd().map((d) => `<li>${esc(d.nome)} – ${esc(d.materia || "")} ${d.sostegno ? "(sostegno)" : ""}
+  $("lst-docenti").innerHTML = docentiOrd().map((d) => `<li>${esc(d.nome)} – ${esc(d.materia || "")} · ${RUOLI[ruoloDi(d)]}${puoSostituire(d) ? "" : " · non sostituisce"}${d.maxSuppl ? ` · max ${d.maxSuppl} suppl./sett.` : ""}
     <span class="piccolo">${esc(mailDi(d.id))}</span>
     <button data-act="edit-doc" data-id="${esc(d.id)}">✏️</button>
     <button class="pericolo" data-act="del-doc" data-id="${esc(d.id)}">✖</button></li>`).join("");
@@ -430,8 +437,7 @@ function importaRighe(righe) {
   const ops = [], docenti = new Map(), classi = new Set();
   const dRef = (n, sost) => {
     const id = slug(n);
-    if (!docenti.has(id)) docenti.set(id, { nome: n, sostegno: !!sost });
-    else if (sost) docenti.get(id).sostegno = true;
+    if (!docenti.has(id)) docenti.set(id, S.docenti.some((d) => d.id === id) ? { nome: n } : { nome: n, ruolo: sost ? "sostegno" : "docente", puoSostituire: !sost });
     return id;
   };
   const lez = righe.map((r) => {
@@ -485,7 +491,7 @@ $("vista-settings").onclick = async (e) => {
     if (!n) return;
     const did = slug(n), email = val("s-d-email").toLowerCase();
     const ok = await op(async () => {
-      await setDoc(doc(db, "docenti", did), { nome: n, materia: val("s-d-materia"), sostegno: $("s-d-sost").checked });
+      await setDoc(doc(db, "docenti", did), { nome: n, materia: val("s-d-materia"), ruolo: $("s-d-ruolo").value, puoSostituire: $("s-d-suppl").checked, maxSuppl: +$("s-d-max").value || 0 });
       const vecchia = S.profili.find((p) => p.docenteId === did)?.id;
       const ops = [];
       if (vecchia && vecchia !== email) ops.push(["del", doc(db, "profili", vecchia)]);
@@ -493,11 +499,11 @@ $("vista-settings").onclick = async (e) => {
       await esegui(ops);
       await log("docente salvato", n);
     });
-    if (ok) ["s-d-nome", "s-d-materia", "s-d-email"].forEach((x) => ($(x).value = "")), ($("s-d-sost").checked = false);
+    if (ok) ["s-d-nome", "s-d-materia", "s-d-email"].forEach((x) => ($(x).value = "")), ($("s-d-ruolo").value = "docente"), ($("s-d-suppl").checked = true), ($("s-d-max").value = "");
   } else if (act === "edit-doc") {
     const d = S.docenti.find((x) => x.id === id);
     $("s-d-nome").value = d.nome; $("s-d-materia").value = d.materia || "";
-    $("s-d-email").value = S.profili.find((p) => p.docenteId === id)?.id || ""; $("s-d-sost").checked = !!d.sostegno;
+    $("s-d-email").value = S.profili.find((p) => p.docenteId === id)?.id || ""; $("s-d-ruolo").value = ruoloDi(d); $("s-d-suppl").checked = puoSostituire(d); $("s-d-max").value = d.maxSuppl || "";
   } else if (act === "del-doc") {
     if (!confirm("Eliminare il docente? Le sue lezioni resteranno senza docente.")) return;
     const ops = [["del", doc(db, "docenti", id)]];

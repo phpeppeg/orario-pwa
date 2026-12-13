@@ -9,14 +9,7 @@
   <title>Orario scolastico</title>
 </head>
 <body>
-  <div id="login" hidden>
-    <h1 id="login-titolo">📅 Orario scolastico</h1>
-    <p>Accedi con l'account Google della scuola.</p>
-    <button id="btn-login">Accedi con Google</button>
-    <p id="login-err" class="err"></p>
-  </div>
-
-  <div id="app" hidden>
+  <div id="app">
     <header>
       <h1 id="titolo">📅 Orario scolastico</h1>
       <nav>
@@ -26,12 +19,14 @@
       </nav>
       <div class="utente">
         <span id="utente"></span>
+        <button id="btn-login" hidden>🔑 Accesso personale</button>
         <button id="btn-pdf">⬇️ PDF</button>
         <button id="btn-esci">Esci</button>
       </div>
     </header>
 
     <main>
+      <p id="login-err" class="err"></p>
       <div id="settimana-box">
         <button id="sett-prec">◀</button>
         <strong id="settimana"></strong>
@@ -42,19 +37,20 @@
         <h2 class="solo-stampa" id="stampa-doc"></h2>
         <label>Docente: <select id="sel-docente"></select></label>
         <div id="griglia-docente"></div>
-        <p class="legenda">🔁 supplenza · 📣 nota pubblica · <span class="privato">🔒 nota privata (solo tua)</span>. Tocca un'ora per i dettagli.</p>
+        <p class="legenda" id="leg-doc">🔁 supplenza · 📣 nota pubblica · <span class="privato">🔒 nota privata (solo tua)</span>. Tocca un'ora per i dettagli.</p>
       </section>
 
       <section id="vista-classe" hidden>
         <h2 class="solo-stampa" id="stampa-cl"></h2>
         <label>Classe: <select id="sel-classe"></select></label>
         <div id="griglia-classe"></div>
-        <p class="legenda">ℹ️ nota pubblica · 👥 sostegno/OEPAC · 🔁 supplenza. <span id="leg-admin" hidden>Admin: tocca una cella per modificarla.</span></p>
+        <p class="legenda" id="leg-cl">ℹ️ nota pubblica · 👥 sostegno/OEPAC · 🔁 supplenza. <span id="leg-admin" hidden>Admin: tocca una cella per modificarla.</span></p>
       </section>
 
       <section id="vista-settings" hidden>
         <details open>
           <summary>🎨 Aspetto</summary>
+          <p class="legenda">🌐 La pagina pubblica (senza login) si aggiorna da sola mentre sei collegato come admin. Contiene solo orario, nomi dei docenti con lezioni e comunicazioni contrassegnate: niente sostegno, OEPAC, note né supplenze.</p>
           <label>Titolo / nome scuola <input id="s-nome"></label>
           <label>Colore principale <input id="s-colore" type="color"></label>
           <label>Ore al giorno <input id="s-ore" type="number" min="1" max="10"></label>
@@ -92,6 +88,7 @@
           <label>Tipo <input id="s-c-tipo" placeholder="Collegio docenti"></label>
           <label>Data <input id="s-c-data" type="date"></label>
           <label>Testo <input id="s-c-testo"></label>
+          <label class="check"><input id="s-c-pub" type="checkbox"> Mostra anche nella pagina pubblica 🌐</label>
           <button data-act="add-com">Aggiungi</button>
           <ul id="lst-com"></ul>
         </details>

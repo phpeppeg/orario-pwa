@@ -3,45 +3,52 @@ service cloud.firestore {
   match /databases/{db}/documents {
 
     // Cambia il dominio con quello della scuola
-    function signed() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email.lower().matches('.*@scuola\\.example\\.it');
-    }
+    function verified() { return request.auth != null && request.auth.token.email_verified == true; }
     function mail() { return request.auth.token.email.lower(); }
+    // Gli account studenti (.stud@) sono esclusi da OGNI accesso riservato, anche se inseriti nella lista admin
     function isStudent() { return mail().matches('.*\\.stud@.*'); }
     function isAdmin() {
-      return signed()
+      return verified() && !isStudent()
         && exists(/databases/$(db)/documents/config/admins)
         && (mail() in get(/databases/$(db)/documents/config/admins).data.emails);
     }
-    function isEditor() { return signed() && !isStudent(); }
+    // Editor: dominio scolastico senza .stud@, oppure indirizzo nella lista admin
+    function isEditor() {
+      return verified() && !isStudent()
+        && (mail().matches('.*@scuola\\.example\\.it') || isAdmin());
+    }
     function owns(id) {
       return exists(/databases/$(db)/documents/profili/$(mail()))
         && get(/databases/$(db)/documents/profili/$(mail())).data.docenteId == id;
     }
 
+    // Pagina pubblica: dati ridotti (niente sostegno, OEPAC, note, supplenze), leggibili da chiunque
+    match /pubblico/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     match /config/admins { allow read, write: if isAdmin(); }
-    match /config/ui { allow read: if signed(); allow write: if isAdmin(); }
+    match /config/ui { allow read: if isEditor(); allow write: if isAdmin(); }
 
     match /profili/{m} {
-      allow read: if signed() && (m == mail() || isAdmin());
+      allow read: if isEditor() && (m == mail() || isAdmin());
       allow write: if isAdmin();
     }
 
     match /{col}/{id} {
-      allow read: if signed() && col in ['docenti', 'classi', 'lezioni', 'comunicazioni'];
+      allow read: if isEditor() && col in ['docenti', 'classi', 'lezioni', 'comunicazioni'];
       allow write: if isAdmin() && col in ['docenti', 'classi', 'lezioni', 'comunicazioni'];
     }
 
     match /supplenze/{id} {
-      allow read: if signed();
+      allow read: if isEditor();
       allow create, update: if isAdmin() || (isEditor() && owns(request.resource.data.docenteId));
       allow delete: if isAdmin() || (isEditor() && owns(resource.data.docenteId));
     }
 
     match /notePubbliche/{id} {
-      allow read: if signed();
+      allow read: if isEditor();
       allow create: if isEditor() && request.resource.data.uid == request.auth.uid
         && (isAdmin() || owns(request.resource.data.docenteId));
       allow update: if isEditor() && resource.data.uid == request.auth.uid

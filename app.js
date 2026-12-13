@@ -26,68 +26,132 @@ const S = {
   user: null, mail: "", role: "", ownId: "",
   docenti: [], classi: [], lezioni: [], comunicazioni: [], profili: [],
   ui: { nome: "Orario scolastico", colore: "#1f4e9b", ore: 6, giorni: 5 },
-  notePub: {}, notePriv: {}, suppl: {},
+  notePub: {}, notePriv: {}, suppl: {}, pronto: new Set(), pubCorrente: null,
   week: lunedi(), vista: "docente", docSel: "", classeSel: "",
 };
 let unsubs = [], unsubSuppl = null, loginErr = "";
 const nome = (id) => S.docenti.find((d) => d.id === id)?.nome || "?";
 const isAdmin = () => S.role === "admin";
-const canEditRole = () => S.role !== "student";
+const canEditRole = () => S.role === "admin" || S.role === "editor";
+const isPublic = () => S.role === "public";
+let pubTimer = null;
 
 // ---------- accesso ----------
+// Pagina pubblica senza login. Accesso riservato: dominio scolastico (mai .stud@) oppure indirizzi nella lista admin.
 $("btn-login").onclick = async () => {
   $("login-err").textContent = "";
   try {
     const p = new GoogleAuthProvider();
-    p.setCustomParameters({ hd: DOMINIO, prompt: "select_account" });
+    p.setCustomParameters({ prompt: "select_account" });
     await signInWithPopup(auth, p);
   } catch (e) { $("login-err").textContent = "Accesso non riuscito (" + (e.code || e.message) + ")"; }
 };
 $("btn-esci").onclick = () => signOut(auth);
 
-onAuthStateChanged(auth, async (u) => {
+function azzera() {
   unsubs.forEach((f) => f()); unsubs = [];
   if (unsubSuppl) { unsubSuppl(); unsubSuppl = null; }
-  S.user = null; S.role = "";
-  if (!u) {
-    $("app").hidden = true; $("login").hidden = false;
-    $("login-err").textContent = loginErr; loginErr = "";
-    return;
-  }
+  clearTimeout(pubTimer);
+  Object.assign(S, {
+    user: null, role: "", mail: "", ownId: "", docenti: [], classi: [], lezioni: [], comunicazioni: [], profili: [],
+    notePub: {}, notePriv: {}, suppl: {}, pronto: new Set(), pubCorrente: null, docSel: "", classeSel: "",
+  });
+}
+
+onAuthStateChanged(auth, async (u) => {
+  azzera();
+  if (!u) return avviaPubblico();
   const mail = (u.email || "").toLowerCase();
-  if (!u.emailVerified || !mail.endsWith("@" + DOMINIO)) {
-    loginErr = "Usa un account del dominio @" + DOMINIO;
-    await signOut(auth);
-    return;
+  if (mail.includes(MARCATORE_STUDENTE)) {
+    loginErr = "Gli account studenti non hanno accesso all'area riservata.";
+    await signOut(auth); return;
   }
-  S.user = u; S.mail = mail;
   let admins = [];
-  try { admins = (await getDoc(doc(db, "config", "admins"))).data()?.emails || []; } catch { /* non admin */ }
-  S.role = admins.map((x) => x.toLowerCase()).includes(mail) ? "admin" : mail.includes(MARCATORE_STUDENTE) ? "student" : "editor";
-  S.ownId = "";
+  if (u.emailVerified) {
+    try { admins = ((await getDoc(doc(db, "config", "admins"))).data()?.emails || []).map((x) => x.toLowerCase()); } catch { /* non admin */ }
+  }
+  const admin = admins.includes(mail);
+  if (!u.emailVerified || (!admin && !mail.endsWith("@" + DOMINIO))) {
+    loginErr = "Indirizzo non autorizzato: usa un account del dominio @" + DOMINIO + ".";
+    await signOut(auth); return;
+  }
+  S.user = u; S.mail = mail; S.role = admin ? "admin" : "editor";
   try { S.ownId = (await getDoc(doc(db, "profili", mail))).data()?.docenteId || ""; } catch { /* nessun profilo */ }
-  $("login").hidden = true; $("app").hidden = false;
   avvia();
 });
 
+function impostaInterfaccia() {
+  const pub = isPublic();
+  $("btn-login").hidden = !pub;
+  $("btn-esci").hidden = pub;
+  $("tab-settings").hidden = !isAdmin();
+  $("leg-doc").hidden = pub;
+  $("leg-cl").hidden = pub;
+  $("leg-admin").hidden = !isAdmin();
+  $("utente").textContent = pub ? "Consultazione pubblica" : `${S.mail} · ${isAdmin() ? "Admin" : "Editor"}`;
+}
+
+function avviaPubblico() {
+  S.role = "public";
+  $("login-err").textContent = loginErr; loginErr = "";
+  unsubs.push(onSnapshot(doc(db, "pubblico", "orario"), (s) => {
+    const d = s.data() || {};
+    S.docenti = d.docenti || []; S.classi = d.classi || []; S.lezioni = d.lezioni || []; S.comunicazioni = d.comunicazioni || [];
+    if (d.ui) Object.assign(S.ui, d.ui);
+    applicaUi(); render();
+  }, (e) => console.error("pubblico", e)));
+  impostaInterfaccia();
+  S.vista = "docente";
+  mostra("docente");
+}
+
 function avvia() {
+  $("login-err").textContent = "";
   const sub = (col, key) => unsubs.push(onSnapshot(collection(db, col), (s) => {
     S[key] = s.docs.map((d) => ({ id: d.id, ...d.data() }));
-    render();
+    S.pronto.add(col); render();
   }, (e) => console.error(col, e)));
   sub("docenti", "docenti"); sub("classi", "classi"); sub("lezioni", "lezioni"); sub("comunicazioni", "comunicazioni");
-  unsubs.push(onSnapshot(doc(db, "config", "ui"), (s) => { Object.assign(S.ui, s.data() || {}); applicaUi(); render(); }));
+  unsubs.push(onSnapshot(doc(db, "config", "ui"), (s) => { Object.assign(S.ui, s.data() || {}); S.pronto.add("ui"); applicaUi(); render(); }));
   unsubs.push(onSnapshot(collection(db, "notePubbliche"), (s) => { S.notePub = {}; s.forEach((d) => (S.notePub[d.id] = d.data())); render(); }));
-  if (canEditRole()) {
-    unsubs.push(onSnapshot(collection(db, "notePrivate", S.user.uid, "items"), (s) => { S.notePriv = {}; s.forEach((d) => (S.notePriv[d.id] = d.data())); render(); }));
+  unsubs.push(onSnapshot(collection(db, "notePrivate", S.user.uid, "items"), (s) => { S.notePriv = {}; s.forEach((d) => (S.notePriv[d.id] = d.data())); render(); }));
+  if (isAdmin()) {
+    sub("profili", "profili");
+    unsubs.push(onSnapshot(doc(db, "pubblico", "orario"), (s) => {
+      const d = s.data() || null;
+      if (d) delete d.agg;
+      S.pubCorrente = d; S.pronto.add("pubblico"); render();
+    }));
   }
-  if (isAdmin()) sub("profili", "profili");
   iscriviSuppl();
-  $("tab-settings").hidden = !isAdmin();
-  $("leg-admin").hidden = !isAdmin();
-  $("utente").textContent = `${S.mail} · ${{ admin: "Admin", editor: "Editor", student: "Sola lettura" }[S.role]}`;
+  impostaInterfaccia();
   S.vista = "docente"; S.docSel = S.ownId || ""; S.classeSel = "";
   mostra("docente");
+}
+
+// ---------- pagina pubblica: aggiornata automaticamente dagli admin ----------
+const stabile = (o) => JSON.stringify(o, (k, v) => (v && typeof v === "object" && !Array.isArray(v)
+  ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+
+function contenutoPubblico() {
+  const conLezioni = new Set(S.lezioni.map((l) => l.docenteId));
+  return {
+    docenti: docentiOrd().filter((d) => conLezioni.has(d.id)).map((d) => ({ id: d.id, nome: d.nome, materia: d.materia || "" })),
+    classi: [...S.classi].sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => ({ id: c.id, nome: c.nome })),
+    lezioni: S.lezioni.map((l) => ({ classe: l.classe, giorno: l.giorno, ora: l.ora, docenteId: l.docenteId, materia: l.materia || "" }))
+      .sort((a, b) => a.classe.localeCompare(b.classe) || a.giorno - b.giorno || a.ora - b.ora),
+    comunicazioni: S.comunicazioni.filter((c) => c.pubblica).sort((a, b) => a.data.localeCompare(b.data))
+      .map((c) => ({ tipo: c.tipo, data: c.data, testo: c.testo })),
+    ui: { nome: S.ui.nome, colore: S.ui.colore, ore: +S.ui.ore, giorni: +S.ui.giorni },
+  };
+}
+
+async function pubblica() {
+  if (!isAdmin() || !["docenti", "classi", "lezioni", "comunicazioni", "ui", "pubblico"].every((k) => S.pronto.has(k))) return;
+  const c = contenutoPubblico();
+  if (S.pubCorrente && stabile(c) === stabile(S.pubCorrente)) return;
+  try { await setDoc(doc(db, "pubblico", "orario"), { ...c, agg: serverTimestamp() }); }
+  catch (e) { console.error("pubblicazione", e); }
 }
 
 function iscriviSuppl() {
@@ -111,7 +175,7 @@ function mostra(v) {
     $("vista-" + x).hidden = v !== x;
     $("tab-" + x).classList.toggle("active", v === x);
   }
-  $("settimana-box").hidden = v === "settings";
+  $("settimana-box").hidden = v === "settings" || isPublic();
   if (v === "settings") riempiSettingsFissi();
   render();
 }
@@ -137,12 +201,13 @@ function griglia(cella) {
 }
 
 function render() {
-  if (!S.user || !S.role) return;
+  if (!S.role) return;
   $("settimana").textContent = `Settimana dal ${dataIt(S.week)}`;
   disegnaComunicazioni();
   if (S.vista === "docente") disegnaDocente();
   else if (S.vista === "classe") disegnaClasse();
   else disegnaListeSettings();
+  if (isAdmin()) { clearTimeout(pubTimer); pubTimer = setTimeout(pubblica, 3000); }
 }
 
 function disegnaComunicazioni() {
@@ -160,7 +225,7 @@ function disegnaDocente() {
   const ds = docentiOrd();
   if (!ds.some((d) => d.id === S.docSel)) S.docSel = ds[0]?.id || "";
   $("sel-docente").innerHTML = ds.map((d) => `<option value="${esc(d.id)}" ${d.id === S.docSel ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
-  $("stampa-doc").textContent = `${S.ui.nome} – ${nome(S.docSel)} – settimana dal ${dataIt(S.week)}`;
+  $("stampa-doc").textContent = `${S.ui.nome} – ${nome(S.docSel)}${isPublic() ? "" : " – settimana dal " + dataIt(S.week)}`;
   const id = S.docSel;
   $("griglia-docente").innerHTML = griglia((g, o) => {
     const ls = lezDoc(id, g, o);
@@ -176,7 +241,7 @@ function disegnaDocente() {
 }
 $("griglia-docente").onclick = (e) => {
   const td = e.target.closest("td.lezione");
-  if (td) apriDlg(S.docSel, +td.dataset.g, +td.dataset.o);
+  if (td && !isPublic()) apriDlg(S.docSel, +td.dataset.g, +td.dataset.o);
 };
 
 function disegnaClasse() {
@@ -184,7 +249,7 @@ function disegnaClasse() {
   const cs = [...S.classi].sort((a, b) => a.nome.localeCompare(b.nome));
   $("sel-classe").innerHTML = cs.map((c) => `<option value="${esc(c.id)}" ${c.id === S.classeSel ? "selected" : ""}>${esc(c.nome)}</option>`).join("");
   const cl = S.classi.find((c) => c.id === S.classeSel);
-  $("stampa-cl").textContent = `${S.ui.nome} – classe ${cl?.nome || ""} – settimana dal ${dataIt(S.week)}`;
+  $("stampa-cl").textContent = `${S.ui.nome} – classe ${cl?.nome || ""}${isPublic() ? "" : " – settimana dal " + dataIt(S.week)}`;
   $("griglia-classe").innerHTML = griglia((g, o) => {
     const l = S.lezioni.find((x) => x.classe === S.classeSel && x.giorno === g && x.ora === o);
     const dati = `data-g="${g}" data-o="${o}"`;
@@ -200,7 +265,7 @@ function disegnaClasse() {
 }
 $("griglia-classe").onclick = (e) => {
   const td = e.target.closest("td.lezione");
-  if (!td) return;
+  if (!td || isPublic()) return;
   const g = +td.dataset.g, o = +td.dataset.o;
   const l = S.lezioni.find((x) => x.classe === S.classeSel && x.giorno === g && x.ora === o);
   if (isAdmin()) apriLezione(g, o, l);
@@ -349,7 +414,7 @@ function disegnaListeSettings() {
     <button data-act="edit-doc" data-id="${esc(d.id)}">✏️</button>
     <button class="pericolo" data-act="del-doc" data-id="${esc(d.id)}">✖</button></li>`).join("");
   $("lst-com").innerHTML = [...S.comunicazioni].sort((a, b) => a.data.localeCompare(b.data))
-    .map((c) => `<li>${dataIt(c.data)} – ${esc(c.tipo)}: ${esc(c.testo)} <button class="pericolo" data-act="del-com" data-id="${esc(c.id)}">✖</button></li>`).join("");
+    .map((c) => `<li>${c.pubblica ? "🌐 " : ""}${dataIt(c.data)} – ${esc(c.tipo)}: ${esc(c.testo)} <button class="pericolo" data-act="del-com" data-id="${esc(c.id)}">✖</button></li>`).join("");
 }
 
 const CHUNK = 400;
@@ -460,8 +525,8 @@ $("vista-settings").onclick = async (e) => {
     await op(async () => { await esegui(S.lezioni.map((l) => ["del", doc(db, "lezioni", l.id)])); await log("tutte le lezioni eliminate", ""); });
   } else if (act === "add-com") {
     if (!val("s-c-tipo") || !val("s-c-data")) return alert("Inserisci tipo e data.");
-    if (await op(async () => { await addDoc(collection(db, "comunicazioni"), { tipo: val("s-c-tipo"), data: val("s-c-data"), testo: val("s-c-testo") }); await log("comunicazione aggiunta", val("s-c-tipo")); }))
-      ["s-c-tipo", "s-c-data", "s-c-testo"].forEach((x) => ($(x).value = ""));
+    if (await op(async () => { await addDoc(collection(db, "comunicazioni"), { tipo: val("s-c-tipo"), data: val("s-c-data"), testo: val("s-c-testo"), pubblica: $("s-c-pub").checked }); await log("comunicazione aggiunta", val("s-c-tipo")); }))
+      { ["s-c-tipo", "s-c-data", "s-c-testo"].forEach((x) => ($(x).value = "")); $("s-c-pub").checked = false; }
   } else if (act === "del-com") {
     await op(async () => { await esegui([["del", doc(db, "comunicazioni", id)]]); await log("comunicazione eliminata", id); });
   } else if (act === "salva-admin") {
